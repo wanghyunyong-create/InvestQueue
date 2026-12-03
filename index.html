@@ -1,0 +1,87 @@
+const SHEET_NAME = 'InvestQueueDB';
+const LOG_SHEET_NAME = 'ResearchLogs';
+
+function getOrCreateSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_NAME);
+    sheet.getRange('A1:C1').setValues([['updatedAt', 'device', 'payload']]);
+  }
+  return sheet;
+}
+
+function getOrCreateLogSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let logSheet = ss.getSheetByName(LOG_SHEET_NAME);
+  if (!logSheet) {
+    logSheet = ss.insertSheet(LOG_SHEET_NAME);
+    logSheet.getRange('A1:H1').setValues([[
+      'loggedAt',
+      'date',
+      'ticker',
+      'framework',
+      'verdict',
+      'conclusion',
+      'checklistDone',
+      'device'
+    ]]);
+  }
+  return logSheet;
+}
+
+function doGet(e) {
+  const sheet = getOrCreateSheet();
+  const updatedAt = sheet.getRange('A2').getValue() || 0;
+  const payload = sheet.getRange('C2').getValue() || '';
+  const result = { ok: true, updatedAt: Number(updatedAt), payload: payload };
+  return ContentService.createTextOutput(JSON.stringify(result))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = getOrCreateSheet();
+    const raw = e.postData ? e.postData.contents : '{}';
+    const body = JSON.parse(raw);
+    const incomingTime = Number(body.updatedAt || Date.now());
+    const currentTime = Number(sheet.getRange('A2').getValue() || 0);
+    const device = body.device || 'unknown';
+
+    if (incomingTime >= currentTime && body.payload) {
+      sheet.getRange('A2:C2').setValues([[
+        incomingTime,
+        device,
+        JSON.stringify(body.payload)
+      ]]);
+    }
+
+    let appended = 0;
+    if (Array.isArray(body.newLogs) && body.newLogs.length > 0) {
+      const logSheet = getOrCreateLogSheet();
+      body.newLogs.forEach(function (item) {
+        logSheet.appendRow([
+          item.loggedAt || new Date().toISOString(),
+          item.date || '',
+          item.ticker || '',
+          item.framework || '',
+          item.verdict || '',
+          item.conclusion || '',
+          item.checklistDone || '',
+          device
+        ]);
+        appended += 1;
+      });
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({
+      ok: true,
+      updatedAt: Math.max(incomingTime, currentTime),
+      appendedLogs: appended
+    })).setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    lock.releaseLock();
+  }
+}
