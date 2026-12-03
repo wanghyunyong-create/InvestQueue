@@ -1,5 +1,717 @@
-const SHEET_NAME = 'InvestQueueDB';
-const LOG_SHEET_NAME = 'ResearchLogs';
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#07090E" />
+  <title>INVESTQUEUE // 30 — Cloud Sync 리서치 워크벤치</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Pretendard & JetBrains Mono -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Pretendard"', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            obsidian: {
+              950: '#07090E',
+              900: '#0B0F17',
+              850: '#101622',
+              800: '#161F30',
+              700: '#222F46',
+            }
+          },
+          boxShadow: {
+            'glow-emerald': '0 0 32px -6px rgba(16, 185, 129, 0.24)',
+            'glow-cyan': '0 0 28px -6px rgba(6, 182, 212, 0.22)',
+            'bento': '0 10px 30px -10px rgba(0, 0, 0, 0.6), inset 0 1px 0 0 rgba(255, 255, 255, 0.06)',
+            'bento-light': '0 8px 24px -8px rgba(15, 23, 42, 0.08), inset 0 1px 0 0 rgba(255, 255, 255, 0.8)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* 옵시디언 도트 매트릭스 배경 및 앰비언트 글로우 */
+    body {
+      background-color: #f4f6fa;
+      background-image: radial-gradient(rgba(15, 23, 42, 0.08) 1px, transparent 1px);
+      background-size: 22px 22px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html.dark body {
+      background-color: #07090E;
+      background-image:
+        radial-gradient(circle at 15% 0%, rgba(16, 185, 129, 0.08) 0%, transparent 42%),
+        radial-gradient(circle at 85% 8%, rgba(6, 182, 212, 0.07) 0%, transparent 40%),
+        radial-gradient(rgba(148, 163, 184, 0.11) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 24px 24px;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 벤토 카드 1px 헤어라인 보더 */
+    .bento-card {
+      position: relative;
+      transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease, box-shadow 0.22s ease;
+    }
+    html.dark .bento-card {
+      background: linear-gradient(180deg, rgba(16, 22, 34, 0.86) 0%, rgba(11, 15, 23, 0.92) 100%);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.7), inset 0 1px 0 0 rgba(255, 255, 255, 0.07);
+    }
+    html.dark .bento-card:hover {
+      border-color: rgba(16, 185, 129, 0.24);
+    }
+
+    /* Hero Spotlight 집중 카드 프레임 */
+    html.dark .hero-spotlight {
+      background:
+        radial-gradient(120% 90% at 100% 0%, rgba(16, 185, 129, 0.09) 0%, transparent 55%),
+        radial-gradient(90% 80% at 0% 100%, rgba(6, 182, 212, 0.06) 0%, transparent 50%),
+        linear-gradient(180deg, rgba(18, 25, 39, 0.94) 0%, rgba(10, 14, 22, 0.97) 100%);
+      border: 1px solid rgba(16, 185, 129, 0.32);
+      box-shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.8), 0 0 36px -10px rgba(16, 185, 129, 0.18), inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
+    }
+
+    /* SVG 원형 링 트랜지션 */
+    .timer-ring-progress {
+      transition: stroke-dashoffset 0.6s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s ease;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+
+    /* 카드 전환 슬라이드 애니메이션 */
+    @keyframes cardSlideIn {
+      0% { opacity: 0; transform: translateY(10px) scale(0.99); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-card-enter {
+      animation: cardSlideIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes cardSlideOut {
+      0% { opacity: 1; transform: translateX(0); }
+      100% { opacity: 0; transform: translateX(18px); }
+    }
+    .animate-card-exit {
+      animation: cardSlideOut 0.24s cubic-bezier(0.4, 0, 1, 1) forwards;
+    }
+
+    /* 커스텀 스크롤바 */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.24); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(16, 185, 129, 0.45); }
+
+    .kbd-cap {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      line-height: 1;
+      padding: 3px 5px;
+      border-radius: 5px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(255, 255, 255, 0.04);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+    }
+  </style>
+</head>
+<body class="text-slate-900 dark:text-slate-100 min-h-screen antialiased pb-24 lg:pb-8 selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- 기본 내장 클라우드 웹 앱 URL (구글 사이트 임베드 코드 복사 시 자동 갱신됨) -->
+  <script id="embedded-cloud-config" type="application/json">{"webAppUrl":""}</script>
+
+  <!-- 토스트 알림 컨테이너 -->
+  <div id="toastContainer" class="fixed bottom-20 lg:bottom-5 right-4 sm:right-5 z-50 flex flex-col gap-2.5 pointer-events-none max-w-sm w-full px-2 sm:px-0"></div>
+
+  <!-- 상단 인스티튜셔널 터미널 헤더 -->
+  <header class="sticky top-0 z-30 border-b border-slate-200/80 dark:border-white/[0.07] bg-white/85 dark:bg-obsidian-950/85 backdrop-blur-xl">
+    <div class="max-w-[1400px] mx-auto px-3.5 sm:px-6 py-2.5 flex items-center justify-between gap-2">
+      <!-- 좌측: 브랜드 & 실시간 세션 KPI -->
+      <div class="flex items-center gap-3">
+        <div class="relative w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500/20 to-cyan-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shadow-glow-emerald shrink-0">
+          <i data-lucide="activity" class="w-4 h-4"></i>
+          <span class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-obsidian-950"></span>
+        </div>
+
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-mono font-bold text-sm sm:text-base tracking-tight text-slate-900 dark:text-white">
+              INVESTQUEUE <span class="text-emerald-500">//</span> <span class="text-emerald-400">30</span>
+            </h1>
+            <span class="hidden md:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[11px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              20:30–21:00 WINDOW
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">
+            Google Sheets 실시간 클라우드 자동 동기화 리서치 워크벤치
+          </p>
+        </div>
+
+        <!-- 세션 완료율 KPI & KST 시계 -->
+        <div class="hidden xl:flex items-center gap-2.5 pl-4 ml-2 border-l border-slate-200 dark:border-white/10">
+          <div class="flex items-center gap-2 px-3 py-1 rounded-lg bg-slate-100 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.08]">
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">오늘 세션 소화</span>
+            <span id="headerSessionKpi" class="font-mono text-xs font-bold tabular-nums text-emerald-500">완료 1 / 5건 (20%)</span>
+          </div>
+          <div id="currentClockBadge" class="px-2.5 py-1 rounded-lg font-mono text-xs tabular-nums text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.08]">
+            20:30:00 KST
+          </div>
+        </div>
+      </div>
+
+      <!-- 우측: 클라우드 동기화 배지 & 유틸리티 컨트롤 -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <!-- 실시간 동기화 상태 배지 (클릭 시 즉시 클라우드 Pull/Push 실행) -->
+        <button id="syncStatusBtn" title="클릭하여 즉시 클라우드 동기화 실행" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 transition">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="syncStatusText" class="max-w-[110px] sm:max-w-none truncate">로컬 저장됨</span>
+          <i data-lucide="refresh-cw" id="syncSpinIcon" class="w-3 h-3 text-slate-400"></i>
+        </button>
+
+        <!-- 클라우드 연결 설정 버튼 -->
+        <button id="openCloudModalBtn" title="Google Sheets + Apps Script 자동 동기화 연결" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-700 dark:text-cyan-300 transition">
+          <i data-lucide="cloud" class="w-3.5 h-3.5 text-cyan-400"></i>
+          <span>클라우드 연결</span>
+        </button>
+
+        <!-- 구글 사이트 임베드용 전체 HTML 코드 복사 -->
+        <button id="copyEmbedCodeBtn" title="Google 사이트 도구에 붙여넣을 전체 HTML 코드 복사 (연결된 URL 포함)" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 transition">
+          <i data-lucide="code-2" class="w-3.5 h-3.5 text-emerald-400"></i>
+          <span class="hidden md:inline">코드 복사</span>
+        </button>
+
+        <!-- 마크다운 리서치 요약 복사 -->
+        <button id="copyMarkdownBtn" title="오늘의 리서치 요약 마크다운 복사" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 transition">
+          <i data-lucide="file-text" class="w-3.5 h-3.5 text-emerald-400"></i>
+          <span class="hidden sm:inline">요약 복사</span>
+        </button>
+
+        <button id="soundToggleBtn" title="구간 전환 및 종료 차임벨 알림" class="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 transition">
+          <i data-lucide="volume-2" id="soundIcon" class="w-4 h-4 text-emerald-400"></i>
+        </button>
+
+        <button id="themeToggleBtn" title="옵시디언 다크 / 라이트 모드 전환" class="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 transition">
+          <i data-lucide="sun" id="themeIcon" class="w-4 h-4 text-amber-400"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 메인 벤토 워크벤치 -->
+  <main class="max-w-[1400px] mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-5">
+
+    <!-- 상단 Hero Control Deck: 정밀 원형 SVG 링 타이머 + 3단계 구간 타임라인 -->
+    <section class="bento-card rounded-2xl bg-white shadow-bento-light p-4 sm:p-6">
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 sm:gap-6 items-center">
+
+        <!-- 좌측 5컬럼: SVG 원형 프로그레스 링 & 타이머 컨트롤 -->
+        <div class="xl:col-span-5 flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
+          <div class="relative w-32 h-32 sm:w-40 sm:h-40 shrink-0 flex items-center justify-center">
+            <svg class="w-full h-full overflow-visible" viewBox="0 0 140 140">
+              <defs>
+                <linearGradient id="ringGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#10b981" />
+                  <stop offset="55%" stop-color="#14b8a6" />
+                  <stop offset="100%" stop-color="#06b6d4" />
+                </linearGradient>
+                <linearGradient id="ringGradientAmber" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#f59e0b" />
+                  <stop offset="100%" stop-color="#10b981" />
+                </linearGradient>
+              </defs>
+              <circle cx="70" cy="70" r="65" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="2 6" class="text-slate-300 dark:text-white/15" />
+              <circle cx="70" cy="70" r="56" fill="none" stroke="currentColor" stroke-width="7" class="text-slate-200 dark:text-white/[0.06]" />
+              <circle
+                id="timerSvgRing"
+                cx="70"
+                cy="70"
+                r="56"
+                fill="none"
+                stroke="url(#ringGradient)"
+                stroke-width="7"
+                stroke-linecap="round"
+                stroke-dasharray="351.86"
+                stroke-dashoffset="0"
+                class="timer-ring-progress"
+              />
+            </svg>
+
+            <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+              <span id="timerModeTag" class="font-mono text-[10px] font-semibold tracking-widest uppercase text-emerald-400">
+                FOCUS 30M
+              </span>
+              <span id="timerDisplay" class="font-mono text-2xl sm:text-[34px] font-extrabold tracking-tight tabular-nums text-slate-900 dark:text-white leading-none my-1">
+                30:00
+              </span>
+              <span id="timerPercentLabel" class="font-mono text-[10px] sm:text-[11px] tabular-nums text-slate-400">
+                0% ELAPSED
+              </span>
+            </div>
+          </div>
+
+          <div class="flex-1 w-full space-y-3 text-center sm:text-left">
+            <div class="space-y-1">
+              <div class="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-slate-400">
+                <span>SESSION CONTROL</span>
+                <span class="hidden sm:inline text-slate-600">•</span>
+                <span class="hidden lg:inline-flex items-center gap-1 text-slate-400">
+                  <kbd class="kbd-cap">Space</kbd> 시작/정지
+                </span>
+              </div>
+              <h2 id="sessionHeadline" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                20:30 정기 리서치 윈도우 대기 중
+              </h2>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+              <button id="timerStartPauseBtn" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-xs sm:text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-glow-emerald transition active:scale-[0.98]">
+                <i data-lucide="play" id="startPauseIcon" class="w-4 h-4 fill-current"></i>
+                <span id="startPauseText">세션 시작</span>
+              </button>
+
+              <button id="timerAdd5Btn" class="px-3 py-2.5 rounded-xl font-mono text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] border border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 transition">
+                +5M
+              </button>
+
+              <button id="timerResetBtn" title="타이머 초기화" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 transition">
+                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <div class="pt-0.5">
+              <button id="dinnerModeBtn" class="w-full sm:w-auto inline-flex items-center justify-between sm:justify-start gap-2.5 px-3 py-1.5 rounded-xl text-xs font-medium border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/15 text-amber-700 dark:text-amber-300 transition">
+                <span class="flex items-center gap-1.5">
+                  <i data-lucide="moon-star" class="w-3.5 h-3.5 text-amber-400"></i>
+                  <span id="dinnerModeText">저녁 약속 압축 모드 (15분)</span>
+                </span>
+                <span id="dinnerModeBadge" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">OFF</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 우측 7컬럼: 3단계 정밀 구간 타임라인 바 -->
+        <div class="xl:col-span-7 space-y-3.5 xl:pl-6 xl:border-l border-slate-200/80 dark:border-white/[0.07]">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+              <span id="routinePhaseTitle" class="text-xs sm:text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                STAGE 01 · 큐 점검 및 우선순위 확정
+              </span>
+            </div>
+            <span id="stageTimeWindow" class="font-mono text-xs text-slate-500 dark:text-slate-400">
+              00:00 – 05:00 구간
+            </span>
+          </div>
+
+          <p id="routinePhaseTip" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            오늘 검증할 핵심 1~2개 카드를 확정하고, DART 신규 공시 및 관세청 수출입 데이터부터 빠르게 스캔하세요.
+          </p>
+
+          <div id="stageCardsGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+            <div id="stageBox1" class="p-3 rounded-xl border transition-all duration-300 bg-emerald-500/10 border-emerald-500/40">
+              <div class="flex items-center justify-between font-mono text-[11px] mb-1">
+                <span class="font-bold text-emerald-500">01 // SCAN</span>
+                <span id="stage1Time" class="text-slate-400">0–5분</span>
+              </div>
+              <div class="text-xs font-semibold text-slate-800 dark:text-slate-100">큐 점검 &amp; 공시 스캔</div>
+              <div class="mt-2 h-1 w-full rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                <div id="stage1Bar" class="h-full bg-emerald-400 transition-all duration-300" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <div id="stageBox2" class="p-3 rounded-xl border transition-all duration-300 bg-slate-50/80 dark:bg-white/[0.02] border-slate-200/80 dark:border-white/[0.07]">
+              <div class="flex items-center justify-between font-mono text-[11px] mb-1">
+                <span class="font-bold text-slate-400">02 // VERIFY</span>
+                <span id="stage2Time" class="text-slate-400">5–20분</span>
+              </div>
+              <div class="text-xs font-semibold text-slate-700 dark:text-slate-300">DART·수출·실적 데이터 검증</div>
+              <div class="mt-2 h-1 w-full rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                <div id="stage2Bar" class="h-full bg-cyan-400 transition-all duration-300" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <div id="stageBox3" class="p-3 rounded-xl border transition-all duration-300 bg-slate-50/80 dark:bg-white/[0.02] border-slate-200/80 dark:border-white/[0.07]">
+              <div class="flex items-center justify-between font-mono text-[11px] mb-1">
+                <span class="font-bold text-slate-400">03 // DECIDE</span>
+                <span id="stage3Time" class="text-slate-400">20–30분</span>
+              </div>
+              <div class="text-xs font-semibold text-slate-700 dark:text-slate-300">한 줄 결론 도출 &amp; 액션</div>
+              <div class="mt-2 h-1 w-full rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                <div id="stage3Bar" class="h-full bg-sky-400 transition-all duration-300" style="width: 0%;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 메인 12컬럼 벤토 그리드 -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- 좌측 8컬럼: Hero Spotlight 집중 카드 + 리서치 큐 & 로그 -->
+      <div class="lg:col-span-8 space-y-5">
+
+        <!-- Hero Spotlight: 오늘의 집중 카드 -->
+        <section id="focusCardSection" class="hero-spotlight rounded-2xl bg-white shadow-bento-light p-4 sm:p-6 transition-all">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-slate-200/80 dark:border-white/[0.08]">
+            <div class="flex items-center gap-2.5">
+              <div class="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                <i data-lucide="crosshair" class="w-4 h-4"></i>
+              </div>
+              <h2 class="font-bold text-sm sm:text-base tracking-tight text-slate-900 dark:text-white">
+                오늘의 집중 카드 <span class="font-mono text-xs font-medium text-emerald-400 ml-1">ACTIVE SPOTLIGHT</span>
+              </h2>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <span class="hidden lg:inline-flex items-center gap-1 text-[11px] text-slate-400">
+                <kbd class="kbd-cap">Ctrl</kbd>+<kbd class="kbd-cap">Enter</kbd> 즉시 완료
+              </span>
+              <span id="focusElapsedBadge" class="font-mono text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border border-emerald-500/25">
+                EST. 10M
+              </span>
+            </div>
+          </div>
+
+          <div id="activeFocusContent" class="animate-card-enter">
+            <!-- JS 렌더링 -->
+          </div>
+        </section>
+
+        <!-- 리서치 큐 & 완료된 로그 벤토 컨테이너 -->
+        <section class="bento-card rounded-2xl bg-white shadow-bento-light overflow-hidden">
+          <div class="p-4 sm:p-5 border-b border-slate-200/80 dark:border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-obsidian-950 border border-slate-200/80 dark:border-white/[0.06] w-fit">
+              <button id="tabQueueBtn" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-white dark:bg-obsidian-800 text-slate-900 dark:text-white shadow-sm transition">
+                공부 대기 큐 <span id="queueCountBadge" class="ml-1.5 font-mono text-xs text-emerald-400">0</span>
+              </button>
+              <button id="tabArchiveBtn" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition">
+                완료된 리서치 로그 <span id="archiveCountBadge" class="ml-1.5 font-mono text-xs">0</span>
+              </button>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <div class="relative">
+                <select id="frameworkFilter" class="appearance-none text-xs font-medium rounded-xl bg-slate-100 dark:bg-white/[0.05] border border-slate-200 dark:border-white/[0.1] pl-3 pr-8 py-2 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer">
+                  <option value="ALL">전체 프레임워크 (ALL)</option>
+                  <option value="TREND">① 트렌드·히트상품</option>
+                  <option value="EARNINGS">② 실적·흑자전환/DART</option>
+                  <option value="CYCLE">③ 바닥·사이클 반등</option>
+                  <option value="QUANT">④ 퀀트·ROE/PER</option>
+                </select>
+                <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+              </div>
+
+              <button id="toggleAddFormBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-sm transition">
+                <i data-lucide="plus" class="w-3.5 h-3.5 stroke-[2.5]"></i>
+                <span>큐 추가</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 새 리서치 큐 추가 드로어 폼 -->
+          <div id="addQueueFormContainer" class="hidden p-4 sm:p-5 bg-slate-50/90 dark:bg-obsidian-950/90 border-b border-slate-200 dark:border-white/[0.08]">
+            <form id="addQueueForm" class="space-y-3.5">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-400">+ NEW RESEARCH QUEUE ITEM</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div class="sm:col-span-5">
+                  <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">종목명 / 섹터 테마 *</label>
+                  <input type="text" id="inputTicker" required placeholder="예: 영화테크, 에이피알, 전력기기 수출" class="w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-obsidian-900 border border-slate-300 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div class="sm:col-span-4">
+                  <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">4대 투자 프레임워크 *</label>
+                  <select id="inputFramework" class="w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-obsidian-900 border border-slate-300 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    <option value="TREND">① 트렌드·히트상품</option>
+                    <option value="EARNINGS">② 실적·흑자전환/DART</option>
+                    <option value="CYCLE">③ 바닥·사이클 반등</option>
+                    <option value="QUANT">④ 퀀트·ROE/PER</option>
+                  </select>
+                </div>
+                <div class="sm:col-span-3">
+                  <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">목표 검증 시간</label>
+                  <select id="inputMinutes" class="w-full px-3 py-2 rounded-xl text-sm font-mono bg-white dark:bg-obsidian-900 border border-slate-300 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    <option value="5">05 MIN (빠른 스캔)</option>
+                    <option value="10" selected>10 MIN (핵심 검증)</option>
+                    <option value="15">15 MIN (심층 분석)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">핵심 검증 질문 (Verify Question) &amp; 확인 포인트 *</label>
+                <input type="text" id="inputMemo" required placeholder="예: 북미 법인 매출 성장률과 DART 분기보고서 수주잔고 증가율 교차검증" class="w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-obsidian-900 border border-slate-300 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+
+              <div class="flex items-center justify-end gap-2 pt-1">
+                <button type="button" id="cancelAddFormBtn" class="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-white/5 transition">취소</button>
+                <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition">큐에 등록하기</button>
+              </div>
+            </form>
+          </div>
+
+          <div id="queueListView" class="p-4 sm:p-5 space-y-2.5"></div>
+          <div id="archiveListView" class="hidden p-4 sm:p-5 space-y-2.5"></div>
+        </section>
+      </div>
+
+      <!-- 우측 4컬럼: 30분 루틴 체크리스트 + 4대 프레임워크 & 출퇴근길 스크래치패드 -->
+      <div class="lg:col-span-4 space-y-5">
+
+        <section class="bento-card rounded-2xl bg-white shadow-bento-light p-4 sm:p-5">
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="flex items-center gap-2">
+              <div class="w-6 h-6 rounded-lg bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-400">
+                <i data-lucide="check-square" class="w-3.5 h-3.5"></i>
+              </div>
+              <h2 class="font-bold text-sm sm:text-base">30분 루틴 체크리스트</h2>
+            </div>
+            <button id="resetChecklistBtn" class="font-mono text-[11px] text-slate-400 hover:text-emerald-400 transition" title="오늘 체크 상태 초기화">
+              RESET
+            </button>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-100/80 dark:bg-obsidian-950/90 border border-slate-200/70 dark:border-white/[0.06] mb-4">
+            <div class="flex justify-between items-center text-xs mb-1.5">
+              <span class="text-slate-500 dark:text-slate-400 font-medium">오늘의 루틴 완료율</span>
+              <span id="checklistProgressText" class="font-mono font-bold tabular-nums text-emerald-400">0 / 4 (0%)</span>
+            </div>
+            <div class="h-2 w-full rounded-full bg-slate-200 dark:bg-white/[0.07] overflow-hidden">
+              <div id="checklistProgressBar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-500 ease-out rounded-full" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <ul id="checklistContainer" class="space-y-2 mb-4"></ul>
+
+          <form id="addChecklistForm" class="flex gap-2">
+            <input type="text" id="newChecklistInput" placeholder="루틴 체크 항목 추가..." class="flex-1 px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-white/[0.08] focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <button type="submit" class="px-3.5 py-2 rounded-xl bg-slate-800 dark:bg-white/[0.08] hover:bg-slate-700 dark:hover:bg-white/[0.14] text-white text-xs font-semibold transition">
+              추가
+            </button>
+          </form>
+        </section>
+
+        <section class="bento-card rounded-2xl bg-white shadow-bento-light p-4 sm:p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <div class="w-6 h-6 rounded-lg bg-cyan-500/15 border border-cyan-500/25 flex items-center justify-center text-cyan-400">
+                <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+              </div>
+              <h2 class="font-bold text-sm sm:text-base">4대 투자 프레임워크</h2>
+            </div>
+            <span class="font-mono text-[10px] text-slate-400">ALPHA LENS</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <button type="button" onclick="quickFilterFramework('TREND')" class="text-left p-2.5 rounded-xl bg-rose-500/[0.07] hover:bg-rose-500/[0.14] border border-rose-500/20 transition">
+              <div class="font-bold text-rose-500 dark:text-rose-400 flex items-center justify-between">
+                <span>① 트렌드·히트</span>
+                <span class="font-mono text-[10px] opacity-70">TREND</span>
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">검색량·수출 데이터·품절</p>
+            </button>
+
+            <button type="button" onclick="quickFilterFramework('EARNINGS')" class="text-left p-2.5 rounded-xl bg-emerald-500/[0.07] hover:bg-emerald-500/[0.14] border border-emerald-500/20 transition">
+              <div class="font-bold text-emerald-600 dark:text-emerald-400 flex items-center justify-between">
+                <span>② 실적·DART</span>
+                <span class="font-mono text-[10px] opacity-70">TURN</span>
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">수주잔고·흑자전환·OPM</p>
+            </button>
+
+            <button type="button" onclick="quickFilterFramework('CYCLE')" class="text-left p-2.5 rounded-xl bg-amber-500/[0.07] hover:bg-amber-500/[0.14] border border-amber-500/20 transition">
+              <div class="font-bold text-amber-600 dark:text-amber-400 flex items-center justify-between">
+                <span>③ 바닥·사이클</span>
+                <span class="font-mono text-[10px] opacity-70">CYCLE</span>
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">재고 소진·판가(P) 반등</p>
+            </button>
+
+            <button type="button" onclick="quickFilterFramework('QUANT')" class="text-left p-2.5 rounded-xl bg-sky-500/[0.07] hover:bg-sky-500/[0.14] border border-sky-500/20 transition">
+              <div class="font-bold text-sky-600 dark:text-sky-400 flex items-center justify-between">
+                <span>④ 퀀트·가치</span>
+                <span class="font-mono text-[10px] opacity-70">QUANT</span>
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">저PER·고ROE·안전마진</p>
+            </button>
+          </div>
+
+          <div class="pt-3 border-t border-slate-200/80 dark:border-white/[0.07]">
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="scratchpadTextarea" class="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                <i data-lucide="bookmark" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span>내일 출퇴근길(05:50 / 16:50) 체크 메모</span>
+              </label>
+              <span id="scratchpadSavedStatus" class="font-mono text-[10px] text-emerald-400">SYNCED</span>
+            </div>
+            <textarea
+              id="scratchpadTextarea"
+              rows="3"
+              placeholder="내일 점심 식사(12:40) 전이나 퇴근길에 확인할 1가지 핵심 포인트를 남겨두세요..."
+              class="w-full p-3 rounded-xl text-xs leading-relaxed bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+            ></textarea>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- 스마트폰·태블릿용 하단 고정 퀵 컨트롤 바 (엄지손가락 최적화) -->
+  <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-obsidian-950/95 backdrop-blur-xl border-t border-slate-200 dark:border-white/10 px-3 py-2 flex items-center justify-between gap-2">
+    <button id="mobileStartPauseBtn" class="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 shadow-glow-emerald active:scale-[0.98] transition">
+      <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+      <span id="mobileTimerText">30:00 시작</span>
+    </button>
+
+    <button id="mobileQuickAddBtn" class="py-2.5 px-3 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-white/10 active:scale-[0.98] transition">
+      + 큐 추가
+    </button>
+
+    <button id="mobileCompleteFocusBtn" class="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold bg-cyan-500 text-slate-950 active:scale-[0.98] transition">
+      <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+      <span>집중 완료</span>
+    </button>
+  </nav>
+
+  <!-- 카드 수정 모달 -->
+  <div id="editModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-md p-4">
+    <div class="w-full max-w-md rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-white/10 p-5 sm:p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/[0.08]">
+        <div class="flex items-center gap-2">
+          <i data-lucide="edit-3" class="w-4 h-4 text-emerald-400"></i>
+          <h3 class="font-bold text-base">리서치 큐 카드 수정</h3>
+        </div>
+        <button id="closeEditModalBtn" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="editQueueForm" class="space-y-3.5">
+        <input type="hidden" id="editCardId" />
+        <div>
+          <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">종목명 / 섹터 테마</label>
+          <input type="text" id="editTicker" required class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">투자 프레임워크</label>
+            <select id="editFramework" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="TREND">① 트렌드·히트상품</option>
+              <option value="EARNINGS">② 실적·흑자전환/DART</option>
+              <option value="CYCLE">③ 바닥·사이클 반등</option>
+              <option value="QUANT">④ 퀀트·ROE/PER</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">목표 검증 시간</label>
+            <select id="editMinutes" class="w-full px-3 py-2 rounded-xl text-sm font-mono bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="5">05 MIN</option>
+              <option value="10">10 MIN</option>
+              <option value="15">15 MIN</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">핵심 검증 질문 / 메모</label>
+          <textarea id="editMemo" rows="3" required class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="cancelEditBtn" class="px-4 py-2 rounded-xl text-xs font-medium text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5">취소</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950">변경사항 저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Google Sheets + Apps Script 클라우드 자동 동기화 연결 모달 -->
+  <div id="cloudModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-md p-4">
+    <div class="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-obsidian-900 border border-slate-200 dark:border-white/10 p-5 sm:p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/[0.08]">
+        <div class="flex items-center gap-2">
+          <i data-lucide="cloud" class="w-4 h-4 text-cyan-400"></i>
+          <h3 class="font-bold text-base">Google Sheets 클라우드 자동 동기화 연결</h3>
+        </div>
+        <button id="closeCloudModalBtn" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+            Google Apps Script 웹 앱 URL (<span class="font-mono text-cyan-400">.../exec</span>)
+          </label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input
+              type="url"
+              id="cloudUrlInput"
+              placeholder="https://script.google.com/macros/s/.../exec"
+              class="flex-1 px-3 py-2.5 rounded-xl font-mono text-xs bg-slate-50 dark:bg-obsidian-950 border border-slate-300 dark:border-white/15 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+            />
+            <button id="saveCloudUrlBtn" type="button" class="px-4 py-2.5 rounded-xl text-xs font-bold bg-cyan-500 hover:bg-cyan-400 text-slate-950 shrink-0 transition">
+              연결 및 동기화
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+            • 한 번 연결해 두면 항목 추가·수정·체크 시 자동으로 Google 스프레드시트에 저장되고, 다른 기기(PC·아이폰·아이패드)에서 열 때도 최신 데이터를 자동으로 불러옵니다.<br/>
+            • 구글 사이트에 코드로 심을 때는 URL 저장 후 상단 <strong>'코드 복사'</strong> 버튼을 눌러 다시 붙여넣으면 URL이 코드 안에 영구 포함됩니다.
+          </p>
+        </div>
+
+        <!-- Apps Script 코드 안내 아코디언/박스 -->
+        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-obsidian-950 border border-slate-200 dark:border-white/[0.08] space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-[11px] font-bold text-emerald-400">APPS SCRIPT BACKEND (Code.gs)</span>
+            <button id="copyAppsScriptBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 transition">
+              <i data-lucide="copy" class="w-3 h-3"></i>
+              <span>스크립트 복사</span>
+            </button>
+          </div>
+          <pre id="appsScriptCodePreview" class="text-[11px] font-mono text-slate-600 dark:text-slate-300 overflow-x-auto max-h-40 p-2.5 rounded-lg bg-white dark:bg-obsidian-900 border border-slate-200/70 dark:border-white/[0.06] leading-relaxed select-all"></pre>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-white/[0.08]">
+        <button id="disconnectCloudBtn" type="button" class="text-xs text-rose-400 hover:text-rose-300 hover:underline">
+          클라우드 연결 해제
+        </button>
+        <button id="closeCloudCancelBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-medium bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200 dark:hover:bg-white/[0.12] transition">
+          닫기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * INVESTQUEUE // 30 — Cloud Sync Edition
+     * Google Sheets + Google Apps Script 자동 동기화 & IndexedDB + localStorage 이중 영구 저장
+     */
+
+    const APPS_SCRIPT_TEMPLATE = `const SHEET_NAME = 'InvestQueueDB';
 
 function getOrCreateSheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -9,25 +721,6 @@ function getOrCreateSheet() {
     sheet.getRange('A1:C1').setValues([['updatedAt', 'device', 'payload']]);
   }
   return sheet;
-}
-
-function getOrCreateLogSheet() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let logSheet = ss.getSheetByName(LOG_SHEET_NAME);
-  if (!logSheet) {
-    logSheet = ss.insertSheet(LOG_SHEET_NAME);
-    logSheet.getRange('A1:H1').setValues([[
-      'loggedAt',
-      'date',
-      'ticker',
-      'framework',
-      'verdict',
-      'conclusion',
-      'checklistDone',
-      'device'
-    ]]);
-  }
-  return logSheet;
 }
 
 function doGet(e) {
@@ -48,40 +741,1479 @@ function doPost(e) {
     const body = JSON.parse(raw);
     const incomingTime = Number(body.updatedAt || Date.now());
     const currentTime = Number(sheet.getRange('A2').getValue() || 0);
-    const device = body.device || 'unknown';
 
     if (incomingTime >= currentTime && body.payload) {
       sheet.getRange('A2:C2').setValues([[
         incomingTime,
-        device,
+        body.device || 'unknown',
         JSON.stringify(body.payload)
       ]]);
     }
 
-    let appended = 0;
-    if (Array.isArray(body.newLogs) && body.newLogs.length > 0) {
-      const logSheet = getOrCreateLogSheet();
-      body.newLogs.forEach(function (item) {
-        logSheet.appendRow([
-          item.loggedAt || new Date().toISOString(),
-          item.date || '',
-          item.ticker || '',
-          item.framework || '',
-          item.verdict || '',
-          item.conclusion || '',
-          item.checklistDone || '',
-          device
-        ]);
-        appended += 1;
-      });
-    }
-
     return ContentService.createTextOutput(JSON.stringify({
       ok: true,
-      updatedAt: Math.max(incomingTime, currentTime),
-      appendedLogs: appended
+      updatedAt: Math.max(incomingTime, currentTime)
     })).setMimeType(ContentService.MimeType.JSON);
   } finally {
     lock.releaseLock();
   }
-}
+}`;
+
+    const FRAMEWORKS = {
+      TREND: {
+        id: 'TREND',
+        label: '① 트렌드·히트상품',
+        short: '트렌드·히트',
+        badgeClass: 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30',
+        dotClass: 'bg-rose-400'
+      },
+      EARNINGS: {
+        id: 'EARNINGS',
+        label: '② 실적·흑자전환/DART',
+        short: '실적·DART',
+        badgeClass: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30',
+        dotClass: 'bg-emerald-400'
+      },
+      CYCLE: {
+        id: 'CYCLE',
+        label: '③ 바닥·사이클 반등',
+        short: '바닥·사이클',
+        badgeClass: 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30',
+        dotClass: 'bg-amber-400'
+      },
+      QUANT: {
+        id: 'QUANT',
+        label: '④ 퀀트·ROE/PER',
+        short: '퀀트·ROE/PER',
+        badgeClass: 'bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30',
+        dotClass: 'bg-sky-400'
+      }
+    };
+
+    // 버전 업그레이드 후에도 유지되는 고정 스토리지 키
+    const STORAGE_KEY = 'iq30_v1_master';
+    const CLOUD_URL_KEY = 'iq30_cloud_webapp_url';
+    const IDB_NAME = 'InvestQueue30_PersistentDB';
+    const IDB_STORE = 'stateStore';
+    const SVG_RING_CIRCUMFERENCE = 351.86;
+
+    function getDefaultState() {
+      return {
+        updatedAt: Date.now(),
+        theme: 'dark',
+        soundEnabled: true,
+        dinnerMode: false,
+        activeCardId: 'q-1',
+        activeTab: 'queue',
+        filterFramework: 'ALL',
+        scratchpad: '내일 점심 식사(12:40) 전 관세청 잠정 수출입 데이터 발표치 확인 및 퇴근길(16:50) 전장부품 수주 공시 체크하기',
+        queue: [
+          {
+            id: 'q-1',
+            ticker: '영화테크 (전장부품 수주·수출 교차검증)',
+            framework: 'EARNINGS',
+            minutes: 10,
+            memo: 'DART 분기보고서 기준 전력변환 부품 신규 수주잔고 증가율과 북미·유럽향 지역별 수출 데이터 추이를 교차검증하여 영업이익률(OPM) 턴어라운드 지속성 확인',
+            createdAt: '2026-12-02'
+          },
+          {
+            id: 'q-2',
+            ticker: '에이피알 (APR · 뷰티 디바이스 수출)',
+            framework: 'TREND',
+            minutes: 10,
+            memo: '관세청 HS코드(미용기기·화장품) 월별 수출 잠정치 및 북미 B2B/아마존 채널 매출 비중 확대로 인한 영업레버리지 구간 진입 여부 점검',
+            createdAt: '2026-12-02'
+          },
+          {
+            id: 'q-3',
+            ticker: '레거시 메모리 & 반도체 소부장',
+            framework: 'CYCLE',
+            minutes: 5,
+            memo: '고객사 재고 조정 마무리 시점과 범용 DRAM/NAND 고정거래가격 바닥 통과 시그널 및 가동률 회복 타이밍 체크',
+            createdAt: '2026-12-02'
+          },
+          {
+            id: 'q-4',
+            ticker: '고ROE·저PER 주주환원 스크리닝',
+            framework: 'QUANT',
+            minutes: 5,
+            memo: '최근 3년 평균 ROE 13% 이상 & 선행 PER 8배 이하 종목 중 자사주 매입·소각 공시 기업 안전마진 검증',
+            createdAt: '2026-12-02'
+          }
+        ],
+        checklist: [
+          { id: 'c-1', text: '관심 종목 DART 신규 공시(단일판매·공급계약, 잠정실적) 여부 스캔', done: false },
+          { id: 'c-2', text: '관세청 수출입 데이터 / 핵심 업황 판가(P)·출하량(Q) 지표 체크', done: false },
+          { id: 'c-3', text: '보유·관심 종목 6~12개월 내 50~100% 업사이드 논리 훼손 여부 점검', done: false },
+          { id: 'c-4', text: '내일 장중/퇴근길(16:50)에 확인할 1가지 액션 메모 남기기', done: false }
+        ],
+        archive: [
+          {
+            id: 'a-1',
+            ticker: '삼양식품 (불닭 수출 데이터)',
+            framework: 'TREND',
+            minutesSpent: 10,
+            verdict: '추가 추적',
+            conclusion: '밀양 2공장 가동률 상승 구간 진입 전까지 월별 라면 수출액 전년비 +30% 이상 유지 여부 핵심 트래킹.',
+            completedAt: '2026-12-01 20:54'
+          }
+        ]
+      };
+    }
+
+    // IndexedDB 래퍼 (구글 사이트 sandbox iframe 환경 내 데이터 영속성 강화)
+    function openIDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) return reject('IndexedDB 미지원');
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveToIDB(key, val) {
+      try {
+        const db = await openIDB();
+        return new Promise((resolve) => {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put(val, key);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        });
+      } catch (e) {
+        return false;
+      }
+    }
+
+    async function loadFromIDB(key) {
+      try {
+        const db = await openIDB();
+        return new Promise((resolve) => {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(key);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        });
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function getEmbeddedCloudUrl() {
+      try {
+        const el = document.getElementById('embedded-cloud-config');
+        if (!el) return '';
+        const cfg = JSON.parse(el.textContent || '{}');
+        return (cfg.webAppUrl || '').trim();
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function getCloudUrl() {
+      try {
+        const saved = localStorage.getItem(CLOUD_URL_KEY);
+        if (saved && saved.trim()) return saved.trim();
+      } catch (e) {}
+      return getEmbeddedCloudUrl();
+    }
+
+    function setCloudUrl(url) {
+      const clean = (url || '').trim();
+      try {
+        if (clean) localStorage.setItem(CLOUD_URL_KEY, clean);
+        else localStorage.removeItem(CLOUD_URL_KEY);
+      } catch (e) {}
+      saveToIDB(CLOUD_URL_KEY, clean);
+    }
+
+    function loadInitialLocalState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return { ...getDefaultState(), ...parsed };
+        }
+      } catch (e) {}
+      return getDefaultState();
+    }
+
+    let state = loadInitialLocalState();
+    let syncPushTimeout = null;
+    let isSyncing = false;
+
+    function updateSyncBadge(status, label) {
+      const dot = document.getElementById('syncDot');
+      const text = document.getElementById('syncStatusText');
+      const icon = document.getElementById('syncSpinIcon');
+      if (!dot || !text || !icon) return;
+
+      text.textContent = label;
+      icon.classList.remove('animate-spin', 'text-cyan-400', 'text-emerald-400', 'text-amber-400');
+
+      if (status === 'syncing') {
+        dot.className = 'w-2 h-2 rounded-full bg-cyan-400 animate-ping';
+        icon.classList.add('animate-spin', 'text-cyan-400');
+      } else if (status === 'synced') {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        icon.classList.add('text-emerald-400');
+      } else if (status === 'error') {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        icon.classList.add('text-amber-400');
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+      }
+    }
+
+    function getDeviceLabel() {
+      const ua = navigator.userAgent || '';
+      if (/iPhone/i.test(ua)) return 'iPhone';
+      if (/iPad/i.test(ua)) return 'iPad';
+      if (/Android/i.test(ua)) return 'Android';
+      return 'Desktop';
+    }
+
+    // 클라우드로 최신 상태 자동 전송 (Push)
+    async function pushToCloud(forceImmediate = false) {
+      const url = getCloudUrl();
+      if (!url) {
+        updateSyncBadge('local', '로컬 저장됨');
+        return;
+      }
+
+      if (syncPushTimeout) clearTimeout(syncPushTimeout);
+
+      const executePush = async () => {
+        if (isSyncing) return;
+        isSyncing = true;
+        updateSyncBadge('syncing', '동기화 중...');
+        try {
+          const payloadToSend = { ...state };
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              updatedAt: state.updatedAt,
+              device: getDeviceLabel(),
+              payload: payloadToSend
+            })
+          });
+          const data = await res.json();
+          if (data && data.ok) {
+            const now = new Date();
+            const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            updateSyncBadge('synced', `동기화됨 · ${hhmm}`);
+          } else {
+            updateSyncBadge('error', '동기화 재시도 대기');
+          }
+        } catch (err) {
+          console.warn('Cloud Push 오류:', err);
+          updateSyncBadge('error', '오프라인 (로컬 저장)');
+        } finally {
+          isSyncing = false;
+        }
+      };
+
+      if (forceImmediate) {
+        await executePush();
+      } else {
+        syncPushTimeout = setTimeout(executePush, 1100);
+      }
+    }
+
+    // 클라우드에서 최신 상태 자동 가져오기 (Pull)
+    async function pullFromCloud(silent = true) {
+      const url = getCloudUrl();
+      if (!url) {
+        updateSyncBadge('local', '로컬 저장됨');
+        return;
+      }
+
+      if (isSyncing) return;
+      isSyncing = true;
+      updateSyncBadge('syncing', '불러오는 중...');
+
+      try {
+        const cacheBuster = (url.includes('?') ? '&' : '?') + 't=' + Date.now();
+        const res = await fetch(url + cacheBuster, { method: 'GET' });
+        const data = await res.json();
+
+        if (data && data.ok) {
+          const remoteTime = Number(data.updatedAt || 0);
+          if (remoteTime > Number(state.updatedAt || 0) && data.payload) {
+            const parsedPayload = typeof data.payload === 'string' ? JSON.parse(data.payload) : data.payload;
+            state = { ...getDefaultState(), ...parsedPayload, updatedAt: remoteTime };
+            persistLocalOnly();
+            applyTheme();
+            applySoundIcon();
+            renderAll();
+            updateHeaderStatus();
+            if (!silent) showToast('클라우드에서 최신 데이터를 동기화했습니다!', 'success');
+          } else if (Number(state.updatedAt || 0) > remoteTime && remoteTime > 0) {
+            isSyncing = false;
+            await pushToCloud(true);
+            return;
+          } else if (remoteTime === 0 && state.queue.length > 0) {
+            // 클라우드가 비어 있는 초기 상태면 현재 로컬 데이터를 클라우드에 업로드
+            isSyncing = false;
+            await pushToCloud(true);
+            return;
+          }
+
+          const now = new Date();
+          const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+          updateSyncBadge('synced', `동기화됨 · ${hhmm}`);
+        } else {
+          updateSyncBadge('error', '연결 확인 필요');
+        }
+      } catch (err) {
+        console.warn('Cloud Pull 오류:', err);
+        updateSyncBadge('error', '오프라인 (로컬 저장)');
+      } finally {
+        isSyncing = false;
+      }
+    }
+
+    function persistLocalOnly() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+      saveToIDB(STORAGE_KEY, state);
+    }
+
+    function saveState(triggerCloud = true) {
+      state.updatedAt = Date.now();
+      persistLocalOnly();
+      if (triggerCloud) {
+        pushToCloud(false);
+      }
+    }
+
+    // 타이머 런타임 상태
+    let totalSeconds = state.dinnerMode ? 15 * 60 : 30 * 60;
+    let remainingSeconds = totalSeconds;
+    let timerInterval = null;
+    let isRunning = false;
+    let lastStageNotified = 1;
+
+    function playChimeSound(type = 'complete') {
+      if (!state.soundEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const notes = type === 'stage'
+          ? [587.33, 880.00]
+          : [523.25, 659.25, 783.99, 1046.50];
+
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          const startAt = ctx.currentTime + idx * 0.14;
+          osc.frequency.setValueAtTime(freq, startAt);
+          gain.gain.setValueAtTime(0.001, startAt);
+          gain.gain.exponentialRampToValueAtTime(0.11, startAt + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.65);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(startAt);
+          osc.stop(startAt + 0.7);
+        });
+      } catch (e) {}
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const iconName = type === 'success' ? 'check-circle-2' : type === 'warning' ? 'alert-triangle' : 'info';
+      const styleClass = type === 'success'
+        ? 'bg-slate-900/95 dark:bg-obsidian-850/95 text-white border-emerald-500/40 shadow-glow-emerald'
+        : type === 'warning'
+        ? 'bg-amber-950/95 text-amber-100 border-amber-500/40'
+        : 'bg-slate-900/95 text-slate-100 border-white/15';
+
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border backdrop-blur-md shadow-2xl text-xs font-medium transition-all duration-300 translate-y-3 opacity-0 ${styleClass}`;
+      toast.innerHTML = `
+        <i data-lucide="${iconName}" class="w-4 h-4 shrink-0 ${type === 'warning' ? 'text-amber-400' : 'text-emerald-400'}"></i>
+        <span class="leading-snug">${escapeHtml(message)}</span>
+      `;
+      container.appendChild(toast);
+      lucide.createIcons();
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-3', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('translate-y-3', 'opacity-0');
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function updateHeaderStatus() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      const clockBadge = document.getElementById('currentClockBadge');
+      if (clockBadge) {
+        clockBadge.textContent = `${hh}:${mm}:${ss} KST`;
+      }
+
+      const completedCount = state.archive.length;
+      const totalItems = completedCount + state.queue.length;
+      const pct = totalItems > 0 ? Math.round((completedCount / totalItems) * 100) : 0;
+      const kpiEl = document.getElementById('headerSessionKpi');
+      if (kpiEl) {
+        kpiEl.textContent = `완료 ${completedCount} / ${totalItems}건 (${pct}%)`;
+      }
+    }
+
+    function updateTimerUI() {
+      const mins = Math.floor(remainingSeconds / 60);
+      const secs = remainingSeconds % 60;
+      const formatted = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+      document.getElementById('timerDisplay').textContent = formatted;
+      document.title = isRunning ? `[${formatted}] INVESTQUEUE // 30` : 'INVESTQUEUE // 30 — Cloud Sync 리서치 워크벤치';
+
+      // 모바일 하단 고정 바 텍스트 동기화
+      const mobileTimerText = document.getElementById('mobileTimerText');
+      if (mobileTimerText) {
+        mobileTimerText.textContent = isRunning ? `${formatted} 일시정지` : `${formatted} 시작`;
+      }
+
+      const elapsedSeconds = Math.max(0, totalSeconds - remainingSeconds);
+      const progressRatio = totalSeconds > 0 ? Math.min(1, elapsedSeconds / totalSeconds) : 0;
+      const progressPct = Math.round(progressRatio * 100);
+
+      const remainingRatio = totalSeconds > 0 ? Math.max(0, remainingSeconds / totalSeconds) : 0;
+      const dashOffset = SVG_RING_CIRCUMFERENCE * (1 - remainingRatio);
+      const ringEl = document.getElementById('timerSvgRing');
+      if (ringEl) {
+        ringEl.style.strokeDashoffset = dashOffset.toFixed(2);
+        ringEl.setAttribute('stroke', state.dinnerMode ? 'url(#ringGradientAmber)' : 'url(#ringGradient)');
+      }
+
+      document.getElementById('timerPercentLabel').textContent = `${progressPct}% ELAPSED`;
+      document.getElementById('timerModeTag').textContent = state.dinnerMode ? 'EXPRESS 15M' : 'FOCUS 30M';
+      document.getElementById('timerModeTag').className = `font-mono text-[10px] font-semibold tracking-widest uppercase ${
+        state.dinnerMode ? 'text-amber-400' : 'text-emerald-400'
+      }`;
+
+      const headlineEl = document.getElementById('sessionHeadline');
+      if (isRunning) {
+        headlineEl.textContent = state.dinnerMode
+          ? '저녁 약속 압축 세션 진행 중 — 핵심 포인트만 빠르게 검증'
+          : '저녁 30분 딥포커스 세션 진행 중 — 고밀도 리서치 집중';
+      } else {
+        headlineEl.textContent = remainingSeconds < totalSeconds
+          ? '세션 일시정지됨 — 준비되면 재개하세요'
+          : state.dinnerMode
+          ? '저녁 약속 압축 윈도우 (15분) 대기 중'
+          : '20:30 정기 리서치 윈도우 (30분) 대기 중';
+      }
+
+      const stage1End = 1 / 6;
+      const stage2End = 4 / 6;
+
+      let currentStage = 1;
+      if (progressRatio >= stage2End) currentStage = 3;
+      else if (progressRatio >= stage1End) currentStage = 2;
+
+      if (isRunning && currentStage !== lastStageNotified) {
+        lastStageNotified = currentStage;
+        playChimeSound('stage');
+        showToast(
+          currentStage === 2
+            ? '2단계(데이터 심층 검증) 구간으로 진입했습니다.'
+            : '3단계(한 줄 결론 도출 및 마무리) 구간입니다. 결론을 기록하세요!',
+          'info'
+        );
+      }
+
+      const s1Pct = Math.min(100, Math.max(0, (progressRatio / stage1End) * 100));
+      const s2Pct = progressRatio <= stage1End ? 0 : Math.min(100, ((progressRatio - stage1End) / (stage2End - stage1End)) * 100);
+      const s3Pct = progressRatio <= stage2End ? 0 : Math.min(100, ((progressRatio - stage2End) / (1 - stage2End)) * 100);
+
+      document.getElementById('stage1Bar').style.width = `${s1Pct}%`;
+      document.getElementById('stage2Bar').style.width = `${s2Pct}%`;
+      document.getElementById('stage3Bar').style.width = `${s3Pct}%`;
+
+      document.getElementById('stage1Time').textContent = state.dinnerMode ? '0–2.5분' : '0–5분';
+      document.getElementById('stage2Time').textContent = state.dinnerMode ? '2.5–10분' : '5–20분';
+      document.getElementById('stage3Time').textContent = state.dinnerMode ? '10–15분' : '20–30분';
+
+      const box1 = document.getElementById('stageBox1');
+      const box2 = document.getElementById('stageBox2');
+      const box3 = document.getElementById('stageBox3');
+
+      const activeBoxClass = 'p-3 rounded-xl border transition-all duration-300 bg-emerald-500/10 border-emerald-500/45 shadow-sm';
+      const inactiveBoxClass = 'p-3 rounded-xl border transition-all duration-300 bg-slate-50/80 dark:bg-white/[0.02] border-slate-200/80 dark:border-white/[0.07] opacity-75';
+
+      box1.className = currentStage === 1 ? activeBoxClass : inactiveBoxClass;
+      box2.className = currentStage === 2 ? activeBoxClass : inactiveBoxClass;
+      box3.className = currentStage === 3 ? activeBoxClass : inactiveBoxClass;
+
+      const phaseTitle = document.getElementById('routinePhaseTitle');
+      const phaseWindow = document.getElementById('stageTimeWindow');
+      const phaseTip = document.getElementById('routinePhaseTip');
+
+      if (currentStage === 1) {
+        phaseTitle.textContent = 'STAGE 01 · 큐 점검 및 공시 스캔';
+        phaseWindow.textContent = state.dinnerMode ? '00:00 – 02:30 구간' : '00:00 – 05:00 구간';
+        phaseTip.textContent = '오늘 검증할 핵심 1~2개 카드를 확정하고, DART 신규 공시 및 관세청 수출입 데이터부터 빠르게 스캔하세요.';
+      } else if (currentStage === 2) {
+        phaseTitle.textContent = 'STAGE 02 · DART·수출·실적 데이터 심층 검증';
+        phaseWindow.textContent = state.dinnerMode ? '02:30 – 10:00 구간' : '05:00 – 20:00 구간';
+        phaseTip.textContent = '집중 카드의 외부 리서치 링크(DART·FnGuide·무역통계)를 열어 수주잔고, 수출 성장률, 밸류에이션을 교차검증합니다.';
+      } else {
+        phaseTitle.textContent = 'STAGE 03 · 한 줄 결론 도출 및 내일 액션 확정';
+        phaseWindow.textContent = state.dinnerMode ? '10:00 – 15:00 구간' : '20:00 – 30:00 구간';
+        phaseTip.textContent = '매수 관심 / 추가 추적 / 보류 판단과 한 줄 결론을 기록하고, 22:30 취침 루틴이 흔들리지 않도록 깔끔히 마무리하세요.';
+      }
+
+      const startBtn = document.getElementById('timerStartPauseBtn');
+      const startText = document.getElementById('startPauseText');
+      if (isRunning) {
+        startText.textContent = '일시정지';
+        startBtn.className = 'inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-xs sm:text-sm bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-sm transition active:scale-[0.98]';
+      } else {
+        startText.textContent = remainingSeconds < totalSeconds ? '세션 재개' : '세션 시작';
+        startBtn.className = 'inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-xs sm:text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-glow-emerald transition active:scale-[0.98]';
+      }
+
+      const dinnerBtn = document.getElementById('dinnerModeBtn');
+      const dinnerText = document.getElementById('dinnerModeText');
+      const dinnerBadge = document.getElementById('dinnerModeBadge');
+      if (state.dinnerMode) {
+        dinnerText.textContent = '기본 30분 모드로 복귀';
+        dinnerBadge.textContent = 'ON · 15M';
+        dinnerBtn.classList.add('ring-2', 'ring-amber-400/40');
+      } else {
+        dinnerText.textContent = '저녁 약속 압축 모드 (15분)';
+        dinnerBadge.textContent = 'OFF';
+        dinnerBtn.classList.remove('ring-2', 'ring-amber-400/40');
+      }
+    }
+
+    function toggleTimer() {
+      if (isRunning) {
+        clearInterval(timerInterval);
+        isRunning = false;
+        updateTimerUI();
+      } else {
+        if (remainingSeconds <= 0) {
+          remainingSeconds = totalSeconds;
+          lastStageNotified = 1;
+        }
+        isRunning = true;
+        updateTimerUI();
+        timerInterval = setInterval(() => {
+          remainingSeconds--;
+          updateTimerUI();
+          if (remainingSeconds <= 0) {
+            clearInterval(timerInterval);
+            isRunning = false;
+            remainingSeconds = 0;
+            updateTimerUI();
+            playChimeSound('complete');
+            showToast('집중 세션이 완료되었습니다! 오늘의 한 줄 결론을 기록하고 마무리하세요.', 'success');
+          }
+        }, 1000);
+      }
+    }
+
+    function resetTimer() {
+      clearInterval(timerInterval);
+      isRunning = false;
+      lastStageNotified = 1;
+      totalSeconds = state.dinnerMode ? 15 * 60 : 30 * 60;
+      remainingSeconds = totalSeconds;
+      updateTimerUI();
+    }
+
+    function addFiveMinutes() {
+      totalSeconds += 5 * 60;
+      remainingSeconds += 5 * 60;
+      updateTimerUI();
+      showToast('타이머에 +5분이 추가되었습니다.', 'info');
+    }
+
+    function toggleDinnerMode() {
+      state.dinnerMode = !state.dinnerMode;
+      saveState();
+      resetTimer();
+      showToast(
+        state.dinnerMode
+          ? '저녁 약속 압축 모드(15분 루틴)가 활성화되었습니다. 22:30 취침 시간을 지켜주세요!'
+          : '기본 30분 리서치 루틴(20:30~21:00)으로 복귀했습니다.',
+        'warning'
+      );
+    }
+
+    function renderActiveFocusCard() {
+      const container = document.getElementById('activeFocusContent');
+      const activeCard = state.queue.find(item => item.id === state.activeCardId) || state.queue[0];
+
+      if (!activeCard) {
+        state.activeCardId = null;
+        document.getElementById('focusElapsedBadge').textContent = 'IDLE';
+        container.innerHTML = `
+          <div class="text-center py-10 px-4 rounded-xl border border-dashed border-slate-300 dark:border-white/15 bg-slate-50/50 dark:bg-white/[0.02]">
+            <div class="w-10 h-10 rounded-full bg-emerald-500/10 text-emerald-400 flex items-center justify-center mx-auto mb-3">
+              <i data-lucide="check-circle" class="w-5 h-5"></i>
+            </div>
+            <p class="text-sm font-bold text-slate-800 dark:text-slate-100">오늘의 리서치 큐를 모두 소화했습니다!</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">하단 '큐 추가' 버튼으로 내일 검증할 종목이나 아이디어를 미리 담아두세요.</p>
+          </div>
+        `;
+        lucide.createIcons();
+        return;
+      }
+
+      state.activeCardId = activeCard.id;
+      const fw = FRAMEWORKS[activeCard.framework] || FRAMEWORKS.TREND;
+      document.getElementById('focusElapsedBadge').textContent = `EST. ${String(activeCard.minutes).padStart(2, '0')}M`;
+
+      const searchKeyword = encodeURIComponent(activeCard.ticker.split('(')[0].trim());
+
+      container.innerHTML = `
+        <div class="space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-semibold border ${fw.badgeClass}">
+                  <span class="w-1.5 h-1.5 rounded-full ${fw.dotClass}"></span>
+                  ${fw.label}
+                </span>
+                <span class="font-mono text-[11px] text-slate-400">
+                  ADDED ${escapeHtml(activeCard.createdAt)}
+                </span>
+              </div>
+              <h3 class="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                ${escapeHtml(activeCard.ticker)}
+              </h3>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+              <a href="https://dart.fss.or.kr/dsab007/main.do?option=corp&textCrpNm=${searchKeyword}" target="_blank" rel="noopener noreferrer"
+                 class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-mono text-[11px] font-semibold bg-slate-100 hover:bg-emerald-500/15 dark:bg-white/[0.05] dark:hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 hover:text-emerald-400 border border-slate-200 dark:border-white/[0.1] transition">
+                <span>DART 공시</span>
+                <i data-lucide="arrow-up-right" class="w-3 h-3"></i>
+              </a>
+              <a href="https://comp.fnguide.com/SVO2/ASP/SVD_Main.asp?NewMenuID=101&stkGb=701&SearchText=${searchKeyword}" target="_blank" rel="noopener noreferrer"
+                 class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-mono text-[11px] font-semibold bg-slate-100 hover:bg-cyan-500/15 dark:bg-white/[0.05] dark:hover:bg-cyan-500/20 text-slate-700 dark:text-slate-200 hover:text-cyan-400 border border-slate-200 dark:border-white/[0.1] transition">
+                <span>FnGuide</span>
+                <i data-lucide="arrow-up-right" class="w-3 h-3"></i>
+              </a>
+              <a href="https://tradedata.go.kr/cts/index.do" target="_blank" rel="noopener noreferrer"
+                 class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-mono text-[11px] font-semibold bg-slate-100 hover:bg-sky-500/15 dark:bg-white/[0.05] dark:hover:bg-sky-500/20 text-slate-700 dark:text-slate-200 hover:text-sky-400 border border-slate-200 dark:border-white/[0.1] transition">
+                <span>무역통계</span>
+                <i data-lucide="arrow-up-right" class="w-3 h-3"></i>
+              </a>
+            </div>
+          </div>
+
+          <div class="p-3.5 sm:p-4 rounded-xl bg-slate-50/90 dark:bg-obsidian-950/90 border border-slate-200/80 dark:border-white/[0.08]">
+            <div class="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-500 mb-1.5">
+              <i data-lucide="help-circle" class="w-3.5 h-3.5"></i>
+              <span>VERIFY QUESTION &amp; CHECKPOINTS</span>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+              ${escapeHtml(activeCard.memo)}
+            </p>
+          </div>
+
+          <div class="p-3.5 sm:p-4 rounded-xl bg-slate-100/70 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.08] space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span class="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                FINAL VERDICT · 오늘의 투자 판단
+              </span>
+              <div class="flex flex-wrap gap-1.5" id="verdictRadioGroup">
+                <label class="cursor-pointer">
+                  <input type="radio" name="focusVerdict" value="매수 관심" class="peer sr-only" checked />
+                  <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300 dark:border-white/10 text-slate-600 dark:text-slate-300 peer-checked:bg-emerald-500 peer-checked:text-slate-950 peer-checked:border-emerald-400 transition">
+                    <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
+                    매수 관심
+                  </span>
+                </label>
+                <label class="cursor-pointer">
+                  <input type="radio" name="focusVerdict" value="추가 추적" class="peer sr-only" />
+                  <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300 dark:border-white/10 text-slate-600 dark:text-slate-300 peer-checked:bg-cyan-500 peer-checked:text-slate-950 peer-checked:border-cyan-400 transition">
+                    <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
+                    추가 추적
+                  </span>
+                </label>
+                <label class="cursor-pointer">
+                  <input type="radio" name="focusVerdict" value="보류" class="peer sr-only" />
+                  <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300 dark:border-white/10 text-slate-600 dark:text-slate-300 peer-checked:bg-slate-600 peer-checked:text-white peer-checked:border-slate-500 transition">
+                    <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
+                    보류
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                id="focusConclusionInput"
+                placeholder="핵심 한 줄 투자 결론 입력 후 완료 처리"
+                class="flex-1 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm bg-white dark:bg-obsidian-950 border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <button
+                id="completeFocusCardBtn"
+                type="button"
+                class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-glow-emerald transition active:scale-[0.98] shrink-0"
+              >
+                <i data-lucide="check-circle-2" class="w-4 h-4 stroke-[2.2]"></i>
+                <span>완료 처리 &amp; 다음 큐 로드</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('completeFocusCardBtn').addEventListener('click', completeActiveFocusCard);
+      document.getElementById('focusConclusionInput').addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          completeActiveFocusCard();
+        }
+      });
+
+      lucide.createIcons();
+    }
+
+    function completeActiveFocusCard() {
+      const idx = state.queue.findIndex(q => q.id === state.activeCardId);
+      if (idx === -1) {
+        showToast('완료할 집중 카드가 없습니다.', 'info');
+        return;
+      }
+
+      const card = state.queue[idx];
+      const verdictEl = document.querySelector('input[name="focusVerdict"]:checked');
+      const verdict = verdictEl ? verdictEl.value : '추가 추적';
+      const conclusionInput = document.getElementById('focusConclusionInput');
+      const conclusionText = conclusionInput ? conclusionInput.value.trim() : '';
+      const finalConclusion = conclusionText || '핵심 데이터 및 공시 점검 완료 (세부 메모 생략)';
+
+      const focusContent = document.getElementById('activeFocusContent');
+      if (focusContent) {
+        focusContent.classList.remove('animate-card-enter');
+        focusContent.classList.add('animate-card-exit');
+      }
+
+      setTimeout(() => {
+        const now = new Date();
+        const timestamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+        state.archive.unshift({
+          id: 'a-' + Date.now(),
+          ticker: card.ticker,
+          framework: card.framework,
+          minutesSpent: card.minutes,
+          verdict,
+          conclusion: finalConclusion,
+          completedAt: timestamp
+        });
+
+        state.queue.splice(idx, 1);
+        state.activeCardId = state.queue.length > 0 ? state.queue[0].id : null;
+        saveState();
+        renderAll();
+        updateHeaderStatus();
+
+        const nextFocus = document.getElementById('activeFocusContent');
+        if (nextFocus) {
+          nextFocus.classList.remove('animate-card-exit');
+          nextFocus.classList.add('animate-card-enter');
+        }
+
+        showToast(`[${verdict}] '${card.ticker}' 리서치 완료! 클라우드에 동기화됩니다.`, 'success');
+      }, 210);
+    }
+
+    function renderQueueList() {
+      const container = document.getElementById('queueListView');
+      document.getElementById('queueCountBadge').textContent = state.queue.length;
+      document.getElementById('archiveCountBadge').textContent = state.archive.length;
+
+      const filtered = state.filterFramework === 'ALL'
+        ? state.queue
+        : state.queue.filter(item => item.framework === state.filterFramework);
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-10 px-4 rounded-xl border border-dashed border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400 text-xs sm:text-sm">
+            해당 조건의 대기 큐 항목이 없습니다. 우측 상단 <span class="text-emerald-400 font-semibold">'큐 추가'</span> 버튼으로 새 리서치를 등록하세요.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map((item) => {
+        const fw = FRAMEWORKS[item.framework] || FRAMEWORKS.TREND;
+        const isFocused = item.id === state.activeCardId;
+        const originalIndex = state.queue.findIndex(q => q.id === item.id);
+
+        return `
+          <div class="group p-4 rounded-xl border transition-all duration-200 ${
+            isFocused
+              ? 'bg-emerald-500/[0.08] border-emerald-500/40 dark:bg-emerald-500/[0.08] dark:border-emerald-500/40'
+              : 'bg-slate-50/70 dark:bg-obsidian-950/75 border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/20'
+          }">
+            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+              <div class="space-y-1.5 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  ${isFocused ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10px] font-bold bg-emerald-500 text-slate-950">ACTIVE FOCUS</span>` : ''}
+                  <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${fw.badgeClass}">
+                    <span class="w-1.5 h-1.5 rounded-full ${fw.dotClass}"></span>
+                    ${fw.label}
+                  </span>
+                  <span class="inline-flex items-center gap-1 font-mono text-[11px] text-slate-400">
+                    <i data-lucide="clock" class="w-3 h-3"></i> ${String(item.minutes).padStart(2, '0')}M
+                  </span>
+                </div>
+                <h4 class="font-bold text-sm sm:text-base text-slate-900 dark:text-white">${escapeHtml(item.ticker)}</h4>
+                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${escapeHtml(item.memo)}</p>
+              </div>
+
+              <div class="flex items-center gap-1 self-end sm:self-start shrink-0">
+                ${!isFocused ? `
+                  <button onclick="selectFocusCard('${item.id}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500 text-emerald-600 dark:text-emerald-400 hover:text-slate-950 transition">
+                    집중 선택
+                  </button>
+                ` : ''}
+                <button onclick="moveQueueItem(${originalIndex}, -1)" ${originalIndex === 0 ? 'disabled' : ''} class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/10 disabled:opacity-25 transition" title="우선순위 위로">
+                  <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+                </button>
+                <button onclick="moveQueueItem(${originalIndex}, 1)" ${originalIndex === state.queue.length - 1 ? 'disabled' : ''} class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/10 disabled:opacity-25 transition" title="우선순위 아래로">
+                  <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
+                </button>
+                <button onclick="openEditModal('${item.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-400 hover:bg-slate-200/60 dark:hover:bg-white/10 transition" title="카드 수정">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                </button>
+                <button onclick="deleteQueueItem('${item.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-200/60 dark:hover:bg-white/10 transition" title="삭제">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function renderArchiveList() {
+      const container = document.getElementById('archiveListView');
+      const filtered = state.filterFramework === 'ALL'
+        ? state.archive
+        : state.archive.filter(item => item.framework === state.filterFramework);
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-10 px-4 rounded-xl border border-dashed border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400 text-xs sm:text-sm">
+            아직 완료된 리서치 로그가 없습니다. 상단 집중 카드에서 결론을 입력하고 완료해 보세요!
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map(item => {
+        const fw = FRAMEWORKS[item.framework] || FRAMEWORKS.TREND;
+        const verdictStyle = item.verdict === '매수 관심'
+          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/35'
+          : item.verdict === '추가 추적'
+          ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border-cyan-500/35'
+          : 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border-slate-500/30';
+
+        return `
+          <div class="p-4 rounded-xl bg-slate-50/70 dark:bg-obsidian-950/75 border border-slate-200/80 dark:border-white/[0.07] space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-bold border ${verdictStyle}">
+                  ${escapeHtml(item.verdict)}
+                </span>
+                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${fw.badgeClass}">
+                  ${fw.short}
+                </span>
+                <span class="font-mono text-[11px] text-slate-400">
+                  ${escapeHtml(item.completedAt)} · ${item.minutesSpent}M
+                </span>
+              </div>
+              <div class="flex items-center gap-1">
+                <button onclick="requeueArchiveItem('${item.id}')" class="px-2 py-1 rounded-lg font-mono text-[11px] font-medium text-slate-400 hover:text-emerald-400 hover:bg-slate-200/60 dark:hover:bg-white/10 transition">
+                  + 재추적 큐
+                </button>
+                <button onclick="deleteArchiveItem('${item.id}')" class="p-1 rounded-lg text-slate-400 hover:text-rose-400 transition" title="로그 삭제">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+            <h4 class="font-bold text-sm sm:text-base text-slate-900 dark:text-white">${escapeHtml(item.ticker)}</h4>
+            <div class="text-xs text-slate-700 dark:text-slate-200 bg-white dark:bg-obsidian-900 p-3 rounded-lg border border-slate-200/70 dark:border-white/[0.07] leading-relaxed">
+              <span class="font-mono text-[10px] font-bold text-emerald-400 mr-1.5">CONCLUSION //</span>
+              ${escapeHtml(item.conclusion)}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function renderChecklist() {
+      const container = document.getElementById('checklistContainer');
+      const total = state.checklist.length;
+      const doneCount = state.checklist.filter(c => c.done).length;
+      const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+
+      document.getElementById('checklistProgressText').textContent = `${doneCount} / ${total} (${pct}%)`;
+      document.getElementById('checklistProgressBar').style.width = `${pct}%`;
+
+      container.innerHTML = state.checklist.map(item => `
+        <li class="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-slate-50/90 dark:bg-obsidian-950/80 border border-slate-200/70 dark:border-white/[0.06] hover:border-emerald-500/30 transition group">
+          <label class="flex items-start gap-2.5 cursor-pointer flex-1 select-none">
+            <input
+              type="checkbox"
+              ${item.done ? 'checked' : ''}
+              onchange="toggleChecklistItem('${item.id}')"
+              class="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-white/20 text-emerald-500 focus:ring-emerald-500 bg-white dark:bg-obsidian-900 cursor-pointer"
+            />
+            <span class="text-xs leading-relaxed transition ${
+              item.done
+                ? 'line-through text-slate-400 dark:text-slate-500'
+                : 'text-slate-700 dark:text-slate-200'
+            }">
+              ${escapeHtml(item.text)}
+            </span>
+          </label>
+          <button onclick="deleteChecklistItem('${item.id}')" class="opacity-70 sm:opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-rose-400 transition" title="항목 삭제">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </li>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    window.selectFocusCard = function(id) {
+      state.activeCardId = id;
+      saveState();
+      renderAll();
+      const focusContent = document.getElementById('activeFocusContent');
+      if (focusContent) {
+        focusContent.classList.remove('animate-card-enter');
+        void focusContent.offsetWidth;
+        focusContent.classList.add('animate-card-enter');
+      }
+      showToast('오늘의 집중 카드가 변경되었습니다.', 'info');
+    };
+
+    window.quickFilterFramework = function(fwKey) {
+      state.filterFramework = state.filterFramework === fwKey ? 'ALL' : fwKey;
+      document.getElementById('frameworkFilter').value = state.filterFramework;
+      saveState(false);
+      renderQueueList();
+      renderArchiveList();
+      const label = state.filterFramework === 'ALL' ? '전체 프레임워크' : FRAMEWORKS[fwKey].label;
+      showToast(`필터 적용: ${label}`, 'info');
+    };
+
+    window.moveQueueItem = function(index, direction) {
+      const targetIndex = index + direction;
+      if (targetIndex < 0 || targetIndex >= state.queue.length) return;
+      const temp = state.queue[index];
+      state.queue[index] = state.queue[targetIndex];
+      state.queue[targetIndex] = temp;
+      saveState();
+      renderQueueList();
+    };
+
+    window.deleteQueueItem = function(id) {
+      state.queue = state.queue.filter(q => q.id !== id);
+      if (state.activeCardId === id) {
+        state.activeCardId = state.queue.length > 0 ? state.queue[0].id : null;
+      }
+      saveState();
+      renderAll();
+      updateHeaderStatus();
+      showToast('큐 항목이 삭제되었습니다.', 'info');
+    };
+
+    window.requeueArchiveItem = function(archiveId) {
+      const item = state.archive.find(a => a.id === archiveId);
+      if (!item) return;
+      state.queue.unshift({
+        id: 'q-' + Date.now(),
+        ticker: item.ticker,
+        framework: item.framework,
+        minutes: item.minutesSpent || 10,
+        memo: `[재추적] 이전 결론: ${item.conclusion}`,
+        createdAt: new Date().toISOString().slice(0, 10)
+      });
+      saveState();
+      renderAll();
+      updateHeaderStatus();
+      showToast(`'${item.ticker}' 항목이 공부 대기 큐로 복원되었습니다.`, 'success');
+    };
+
+    window.deleteArchiveItem = function(id) {
+      state.archive = state.archive.filter(a => a.id !== id);
+      saveState();
+      renderQueueList();
+      renderArchiveList();
+      updateHeaderStatus();
+      showToast('로그 기록이 삭제되었습니다.', 'info');
+    };
+
+    window.toggleChecklistItem = function(id) {
+      const item = state.checklist.find(c => c.id === id);
+      if (item) {
+        item.done = !item.done;
+        saveState();
+        renderChecklist();
+        if (item.done && state.checklist.every(c => c.done)) {
+          playChimeSound('stage');
+          showToast('오늘의 30분 루틴 체크리스트를 100% 완료했습니다!', 'success');
+        }
+      }
+    };
+
+    window.deleteChecklistItem = function(id) {
+      state.checklist = state.checklist.filter(c => c.id !== id);
+      saveState();
+      renderChecklist();
+    };
+
+    window.openEditModal = function(id) {
+      const item = state.queue.find(q => q.id === id);
+      if (!item) return;
+      document.getElementById('editCardId').value = item.id;
+      document.getElementById('editTicker').value = item.ticker;
+      document.getElementById('editFramework').value = item.framework;
+      document.getElementById('editMinutes').value = String(item.minutes);
+      document.getElementById('editMemo').value = item.memo;
+
+      const modal = document.getElementById('editModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    };
+
+    function closeEditModal() {
+      const modal = document.getElementById('editModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // Google 사이트 도구 삽입용 전체 HTML 코드 복사 (현재 연결된 Apps Script URL을 config 태그 안에 자동 주입)
+    function copyFullEmbedHtml() {
+      const currentUrl = getCloudUrl();
+      const docClone = document.documentElement.cloneNode(true);
+      const cfgScript = docClone.querySelector('#embedded-cloud-config');
+      if (cfgScript) {
+        cfgScript.textContent = JSON.stringify({ webAppUrl: currentUrl });
+      }
+      // 동적 생성 토스트 초기화
+      const toastBox = docClone.querySelector('#toastContainer');
+      if (toastBox) toastBox.innerHTML = '';
+
+      const fullHtml = '<!DOCTYPE html>\n' + docClone.outerHTML;
+      const tempTextarea = document.createElement('textarea');
+      tempTextarea.value = fullHtml;
+      tempTextarea.style.position = 'fixed';
+      tempTextarea.style.opacity = '0';
+      document.body.appendChild(tempTextarea);
+      tempTextarea.select();
+      try {
+        document.execCommand('copy');
+        showToast(
+          currentUrl
+            ? '연결된 클라우드 URL이 포함된 전체 HTML 코드가 복사되었습니다! 구글 사이트에 붙여넣으세요.'
+            : '전체 HTML 코드가 복사되었습니다! (클라우드 URL을 먼저 연결하면 설정까지 함께 복사됩니다)',
+          'success'
+        );
+      } catch (e) {
+        showToast('코드 복사에 실패했습니다.', 'warning');
+      }
+      document.body.removeChild(tempTextarea);
+    }
+
+    // 마크다운 리서치 요약 복사
+    function copyMarkdownSummary() {
+      const today = new Date().toISOString().slice(0, 10);
+      const doneChecks = state.checklist.filter(c => c.done).map(c => `- [x] ${c.text}`).join('\n');
+      const todoChecks = state.checklist.filter(c => !c.done).map(c => `- [ ] ${c.text}`).join('\n');
+
+      const archiveLines = state.archive.slice(0, 6).map(a => {
+        const fw = FRAMEWORKS[a.framework]?.short || a.framework;
+        return `- **[${a.verdict}] ${a.ticker}** (${fw}, ${a.minutesSpent}분)\n  - 결론: ${a.conclusion} _(${a.completedAt})_`;
+      }).join('\n');
+
+      const queueLines = state.queue.map(q => {
+        const fw = FRAMEWORKS[q.framework]?.short || q.framework;
+        return `- **${q.ticker}** (${fw}, 예상 ${q.minutes}분): ${q.memo}`;
+      }).join('\n');
+
+      const md = [
+        `## 📈 INVESTQUEUE // 30 리서치 요약 (${today})`,
+        ``,
+        `### 1. 완료된 리서치 로그`,
+        archiveLines || `- (완료된 항목 없음)`,
+        ``,
+        `### 2. 남은 공부 대기 큐`,
+        queueLines || `- (남은 큐 없음)`,
+        ``,
+        `### 3. 30분 루틴 체크리스트`,
+        doneChecks,
+        todoChecks,
+        ``,
+        `### 4. 내일 출퇴근길 확인 메모`,
+        `> ${state.scratchpad || '(메모 없음)'}`
+      ].filter(line => line !== '').join('\n');
+
+      const tempTextarea = document.createElement('textarea');
+      tempTextarea.value = md;
+      tempTextarea.style.position = 'fixed';
+      tempTextarea.style.opacity = '0';
+      document.body.appendChild(tempTextarea);
+      tempTextarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('마크다운 리서치 요약이 클립보드에 복사되었습니다!', 'success');
+      } catch (err) {
+        showToast('클립보드 복사에 실패했습니다.', 'warning');
+      }
+      document.body.removeChild(tempTextarea);
+    }
+
+    function applyTheme() {
+      const htmlEl = document.documentElement;
+      const themeIcon = document.getElementById('themeIcon');
+      if (state.theme === 'dark') {
+        htmlEl.classList.add('dark');
+        themeIcon.setAttribute('data-lucide', 'sun');
+        themeIcon.className = 'w-4 h-4 text-amber-400';
+      } else {
+        htmlEl.classList.remove('dark');
+        themeIcon.setAttribute('data-lucide', 'moon');
+        themeIcon.className = 'w-4 h-4 text-slate-700';
+      }
+      lucide.createIcons();
+    }
+
+    function applySoundIcon() {
+      const soundIcon = document.getElementById('soundIcon');
+      if (state.soundEnabled) {
+        soundIcon.setAttribute('data-lucide', 'volume-2');
+        soundIcon.className = 'w-4 h-4 text-emerald-400';
+      } else {
+        soundIcon.setAttribute('data-lucide', 'volume-x');
+        soundIcon.className = 'w-4 h-4 text-slate-400';
+      }
+      lucide.createIcons();
+    }
+
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      const queueBtn = document.getElementById('tabQueueBtn');
+      const archiveBtn = document.getElementById('tabArchiveBtn');
+      const queueView = document.getElementById('queueListView');
+      const archiveView = document.getElementById('archiveListView');
+
+      if (tabName === 'queue') {
+        queueBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-white dark:bg-obsidian-800 text-slate-900 dark:text-white shadow-sm transition';
+        archiveBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition';
+        queueView.classList.remove('hidden');
+        archiveView.classList.add('hidden');
+      } else {
+        archiveBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-white dark:bg-obsidian-800 text-slate-900 dark:text-white shadow-sm transition';
+        queueBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition';
+        archiveView.classList.remove('hidden');
+        queueView.classList.add('hidden');
+      }
+      saveState(false);
+    }
+
+    function renderAll() {
+      renderActiveFocusCard();
+      renderQueueList();
+      renderArchiveList();
+      renderChecklist();
+      document.getElementById('scratchpadTextarea').value = state.scratchpad || '';
+      document.getElementById('frameworkFilter').value = state.filterFramework;
+      switchTab(state.activeTab);
+    }
+
+    function initEvents() {
+      document.getElementById('timerStartPauseBtn').addEventListener('click', toggleTimer);
+      document.getElementById('mobileStartPauseBtn').addEventListener('click', toggleTimer);
+      document.getElementById('mobileCompleteFocusBtn').addEventListener('click', completeActiveFocusCard);
+
+      document.getElementById('mobileQuickAddBtn').addEventListener('click', () => {
+        const addFormContainer = document.getElementById('addQueueFormContainer');
+        addFormContainer.classList.remove('hidden');
+        addFormContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.getElementById('inputTicker').focus();
+      });
+
+      document.getElementById('timerResetBtn').addEventListener('click', () => {
+        resetTimer();
+        showToast('타이머가 초기화되었습니다.', 'info');
+      });
+      document.getElementById('timerAdd5Btn').addEventListener('click', addFiveMinutes);
+      document.getElementById('dinnerModeBtn').addEventListener('click', toggleDinnerMode);
+
+      document.addEventListener('keydown', (e) => {
+        const tag = e.target.tagName.toLowerCase();
+        const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select';
+
+        if (e.code === 'Space' && !isTyping) {
+          e.preventDefault();
+          toggleTimer();
+        } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !isTyping) {
+          e.preventDefault();
+          completeActiveFocusCard();
+        }
+      });
+
+      document.getElementById('themeToggleBtn').addEventListener('click', () => {
+        state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        saveState();
+        applyTheme();
+      });
+
+      document.getElementById('soundToggleBtn').addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        saveState();
+        applySoundIcon();
+        showToast(state.soundEnabled ? '구간 전환 및 종료 차임벨이 켜졌습니다.' : '알림음이 음소거되었습니다.', 'info');
+      });
+
+      document.getElementById('copyMarkdownBtn').addEventListener('click', copyMarkdownSummary);
+      document.getElementById('copyEmbedCodeBtn').addEventListener('click', copyFullEmbedHtml);
+
+      // 상단 동기화 상태 배지 클릭 -> 즉시 클라우드 동기화
+      document.getElementById('syncStatusBtn').addEventListener('click', () => {
+        if (!getCloudUrl()) {
+          document.getElementById('openCloudModalBtn').click();
+          return;
+        }
+        pullFromCloud(false);
+      });
+
+      // 클라우드 연결 모달
+      const cloudModal = document.getElementById('cloudModal');
+      const cloudUrlInput = document.getElementById('cloudUrlInput');
+      const scriptPreview = document.getElementById('appsScriptCodePreview');
+      scriptPreview.textContent = APPS_SCRIPT_TEMPLATE;
+
+      document.getElementById('openCloudModalBtn').addEventListener('click', () => {
+        cloudUrlInput.value = getCloudUrl();
+        cloudModal.classList.remove('hidden');
+        cloudModal.classList.add('flex');
+      });
+
+      const closeCloudModal = () => {
+        cloudModal.classList.add('hidden');
+        cloudModal.classList.remove('flex');
+      };
+      document.getElementById('closeCloudModalBtn').addEventListener('click', closeCloudModal);
+      document.getElementById('closeCloudCancelBtn').addEventListener('click', closeCloudModal);
+
+      document.getElementById('saveCloudUrlBtn').addEventListener('click', async () => {
+        const val = cloudUrlInput.value.trim();
+        if (!val || !val.startsWith('http')) {
+          showToast('올바른 Google Apps Script 웹 앱 URL(https://script.google.com/...)을 입력해 주세요.', 'warning');
+          return;
+        }
+        setCloudUrl(val);
+        closeCloudModal();
+        showToast('클라우드 웹 앱 URL이 연결되었습니다! 데이터 동기화를 시작합니다.', 'success');
+        await pullFromCloud(false);
+      });
+
+      document.getElementById('disconnectCloudBtn').addEventListener('click', () => {
+        setCloudUrl('');
+        cloudUrlInput.value = '';
+        updateSyncBadge('local', '로컬 저장됨');
+        closeCloudModal();
+        showToast('클라우드 연결이 해제되었습니다. 로컬 저장 모드로 동작합니다.', 'info');
+      });
+
+      document.getElementById('copyAppsScriptBtn').addEventListener('click', () => {
+        const tempTextarea = document.createElement('textarea');
+        tempTextarea.value = APPS_SCRIPT_TEMPLATE;
+        tempTextarea.style.position = 'fixed';
+        tempTextarea.style.opacity = '0';
+        document.body.appendChild(tempTextarea);
+        tempTextarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempTextarea);
+        showToast('Google Apps Script 코드(Code.gs)가 복사되었습니다!', 'success');
+      });
+
+      // 탭 다시 활성화될 때(스마트폰 잠금 해제, 다른 탭 이동 후 복귀) 자동 동기화
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && getCloudUrl()) {
+          pullFromCloud(true);
+        }
+      });
+
+      document.getElementById('tabQueueBtn').addEventListener('click', () => switchTab('queue'));
+      document.getElementById('tabArchiveBtn').addEventListener('click', () => switchTab('archive'));
+
+      document.getElementById('frameworkFilter').addEventListener('change', (e) => {
+        state.filterFramework = e.target.value;
+        saveState(false);
+        renderQueueList();
+        renderArchiveList();
+      });
+
+      const addFormContainer = document.getElementById('addQueueFormContainer');
+      document.getElementById('toggleAddFormBtn').addEventListener('click', () => {
+        addFormContainer.classList.toggle('hidden');
+        if (!addFormContainer.classList.contains('hidden')) {
+          document.getElementById('inputTicker').focus();
+        }
+      });
+      document.getElementById('cancelAddFormBtn').addEventListener('click', () => {
+        addFormContainer.classList.add('hidden');
+      });
+
+      document.getElementById('addQueueForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const ticker = document.getElementById('inputTicker').value.trim();
+        const framework = document.getElementById('inputFramework').value;
+        const minutes = parseInt(document.getElementById('inputMinutes').value, 10) || 10;
+        const memo = document.getElementById('inputMemo').value.trim();
+
+        if (!ticker || !memo) return;
+
+        const newCard = {
+          id: 'q-' + Date.now(),
+          ticker,
+          framework,
+          minutes,
+          memo,
+          createdAt: new Date().toISOString().slice(0, 10)
+        };
+
+        state.queue.push(newCard);
+        if (!state.activeCardId) {
+          state.activeCardId = newCard.id;
+        }
+        saveState();
+        renderAll();
+        updateHeaderStatus();
+
+        e.target.reset();
+        addFormContainer.classList.add('hidden');
+        switchTab('queue');
+        showToast(`'${ticker}' 카드가 추가되어 클라우드에 자동 동기화됩니다.`, 'success');
+      });
+
+      document.getElementById('closeEditModalBtn').addEventListener('click', closeEditModal);
+      document.getElementById('cancelEditBtn').addEventListener('click', closeEditModal);
+      document.getElementById('editQueueForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('editCardId').value;
+        const item = state.queue.find(q => q.id === id);
+        if (item) {
+          item.ticker = document.getElementById('editTicker').value.trim();
+          item.framework = document.getElementById('editFramework').value;
+          item.minutes = parseInt(document.getElementById('editMinutes').value, 10) || 10;
+          item.memo = document.getElementById('editMemo').value.trim();
+          saveState();
+          renderAll();
+          showToast('리서치 카드가 수정되었습니다.', 'success');
+        }
+        closeEditModal();
+      });
+
+      document.getElementById('addChecklistForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('newChecklistInput');
+        const text = input.value.trim();
+        if (!text) return;
+        state.checklist.push({
+          id: 'c-' + Date.now(),
+          text,
+          done: false
+        });
+        input.value = '';
+        saveState();
+        renderChecklist();
+      });
+
+      document.getElementById('resetChecklistBtn').addEventListener('click', () => {
+        state.checklist.forEach(c => c.done = false);
+        saveState();
+        renderChecklist();
+        showToast('체크리스트가 초기화되었습니다.', 'info');
+      });
+
+      const scratchpadEl = document.getElementById('scratchpadTextarea');
+      const statusEl = document.getElementById('scratchpadSavedStatus');
+      scratchpadEl.addEventListener('input', () => {
+        state.scratchpad = scratchpadEl.value;
+        saveState();
+        statusEl.textContent = 'SAVING...';
+        setTimeout(() => {
+          statusEl.textContent = 'SYNCED';
+        }, 350);
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      // IndexedDB에 더 최신 로컬 백업이 있으면 우선 복원
+      const idbState = await loadFromIDB(STORAGE_KEY);
+      if (idbState && Number(idbState.updatedAt || 0) > Number(state.updatedAt || 0)) {
+        state = { ...getDefaultState(), ...idbState };
+        persistLocalOnly();
+      }
+
+      const idbUrl = await loadFromIDB(CLOUD_URL_KEY);
+      if (idbUrl && !localStorage.getItem(CLOUD_URL_KEY)) {
+        try { localStorage.setItem(CLOUD_URL_KEY, idbUrl); } catch (e) {}
+      }
+
+      applyTheme();
+      applySoundIcon();
+      updateHeaderStatus();
+      setInterval(updateHeaderStatus, 1000);
+      resetTimer();
+      renderAll();
+      initEvents();
+      lucide.createIcons();
+
+      // 연결된 Google Apps Script URL이 있으면 앱 시작 시 자동 동기화
+      if (getCloudUrl()) {
+        pullFromCloud(true);
+      } else {
+        updateSyncBadge('local', '로컬 저장됨');
+      }
+    });
+  </script>
+</body>
+</html>
